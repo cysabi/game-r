@@ -1602,6 +1602,7 @@ dependencies = [
  "rand",
  "raw-window-handle",
  "rcade-plugin-input-classic",
+ "rcade-plugin-input-spinners",
  "roxmltree",
  "wasm-bindgen",
  "wasm-bindgen-futures",
@@ -2438,6 +2439,17 @@ name = "rcade-plugin-input-classic"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f2a6bf630740565297216fb1031341a95e34d4f80d190104660d3699ca272067"
+dependencies = [
+ "js-sys",
+ "rcade-sdk",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "rcade-plugin-input-spinners"
+version = "0.1.0"
+source = "git+https://github.com/fcjr/RCade?rev=e44a75efd379622ccdb402350d7ad7ea00dd96ea#e44a75efd379622ccdb402350d7ad7ea00dd96ea"
 dependencies = [
  "js-sys",
  "rcade-sdk",

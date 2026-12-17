@@ -1,7 +1,6 @@
 use bevy::prelude::*;
 
-use crate::components::{Actor, Collider, Collision, MoveIntent, Player, PlayerID, Solid, Velocity};
-use crate::map::load_map;
+use super::{load_map, Actor, Collider, Collision, Gun, Player, PlayerID, Solid, Velocity};
 use crate::rcade::Controller;
 
 pub struct Game;
@@ -20,7 +19,6 @@ impl Plugin for Game {
             .add_systems(
                 FixedUpdate,
                 (
-                    control_intent,
                     update_players,
                     apply_velocity,
                     set_transforms,
@@ -37,10 +35,6 @@ fn setup(mut commands: Commands) {
         Transform::from_xyz(SCREEN_WIDTH as f32 / 2.0, SCREEN_HEIGHT as f32 / 2.0, 0.0),
     ));
 
-    setup_map(&mut commands);
-}
-
-fn setup_map(commands: &mut Commands) {
     let map = load_map();
     for bounds in &map.solids {
         commands.spawn((Solid, Collider { bounds: *bounds, remain: Vec2::ZERO, grounded: false }));
@@ -49,26 +43,20 @@ fn setup_map(commands: &mut Commands) {
     commands.spawn(Player::entity(PlayerID::B, &map));
 }
 
-fn control_intent(mut query: Query<(&Player, &mut MoveIntent)>, controller: Res<Controller>) {
-    for (player, mut intent) in &mut query {
-        let mut direction = Vec2::ZERO;
-        let control = match player.id {
-            PlayerID::A => controller.player_a,
-            PlayerID::B => controller.player_b,
-        };
+fn update_players(
+    time: Res<Time>,
+    mut commands: Commands,
+    controller: Res<Controller>,
+    mut players: Query<(&PlayerID, &mut Player, &mut Velocity, &Collider, &Children)>,
+    mut guns: Query<(&mut Gun, &mut Transform)>,
+) {
+    for (id, mut player, mut velocity, collider, children) in &mut players {
+        let control = controller.get(*id);
+        let mut iter = guns.iter_many_mut(children);
+        let Some((mut gun, mut transform)) = iter.fetch_next() else { continue };
 
-        if control.up.pressed { direction.y += 1.0; }
-        if control.down.pressed { direction.y -= 1.0; }
-        if control.left.pressed { direction.x -= 1.0; }
-        if control.right.pressed { direction.x += 1.0; }
-
-        intent.0 = direction;
-    }
-}
-
-fn update_players(time: Res<Time>, mut query: Query<(&mut Player, &mut Velocity, &MoveIntent, &Collider)>) {
-    for (mut player, mut velocity, move_intent, collider) in &mut query {
-        player.update(&mut velocity, move_intent, collider, &time);
+        gun.update(control, &mut transform);
+        player.update(commands, id, control, &mut velocity, collider, &gun, &time);
     }
 }
 

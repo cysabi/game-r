@@ -1,7 +1,5 @@
-pub mod components;
 pub mod game;
 pub mod hook;
-pub mod map;
 pub mod rcade;
 
 use crate::{game::Game, rcade::RcadeApp};

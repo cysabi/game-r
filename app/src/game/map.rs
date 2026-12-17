@@ -2,7 +2,7 @@ use bevy::{math::{IRect, IVec2}};
 use log::warn;
 use roxmltree::Node;
 
-use crate::game::SCREEN_HEIGHT;
+use super::SCREEN_HEIGHT;
 
 pub struct Map {
     pub solids: Vec<IRect>,
@@ -11,7 +11,7 @@ pub struct Map {
 }
 
 pub fn load_map() -> Map {
-    let file = include_str!("../assets/map.svg");
+    let file = include_str!("../../assets/map.svg");
 
     let doc = roxmltree::Document::parse(file).unwrap();
     let mut map = Map { solids: Vec::new(), spawn_a: IVec2::ZERO, spawn_b: IVec2::ZERO };
