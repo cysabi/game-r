@@ -4,7 +4,7 @@ use js_sys::{Array, Object, Reflect};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use web_sys::console;
-use web_sys::{MessageEvent, Worker, WorkerOptions, WorkerType};
+use web_sys::{KeyboardEvent, MessageEvent, Worker, WorkerOptions, WorkerType};
 
 use crate::canvas::create_and_setup_canvas;
 
@@ -66,6 +66,27 @@ pub fn start() -> Result<(), JsValue> {
 
     worker.set_onmessage(Some(on_worker_msg.as_ref().unchecked_ref()));
     on_worker_msg.forget();
+
+    // --- 2b. Dev spinner keys ---
+    //
+    // RCade's spinner plugin loses C/V keyboard emulation once the game has
+    // reconnected to it (a stale handler from an earlier connection claims the
+    // key). Forward the keys to the worker ourselves; see app/src/rcade.rs.
+    for event in ["keydown", "keyup"] {
+        let worker_clone = worker.clone();
+        let on_key = Closure::wrap(Box::new(move |event: KeyboardEvent| {
+            if event.repeat() {
+                return;
+            }
+            let msg = Object::new();
+            let _ = Reflect::set(&msg, &"type".into(), &"dev-key".into());
+            let _ = Reflect::set(&msg, &"code".into(), &event.code().into());
+            let _ = Reflect::set(&msg, &"pressed".into(), &(event.type_() == "keydown").into());
+            let _ = worker_clone.post_message(&msg);
+        }) as Box<dyn FnMut(KeyboardEvent)>);
+        window.add_event_listener_with_callback(event, on_key.as_ref().unchecked_ref())?;
+        on_key.forget();
+    }
 
     // --- 3. Initial Setup (Canvas Transfer) ---
 

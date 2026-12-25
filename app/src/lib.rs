@@ -1,5 +1,7 @@
 pub mod game;
+pub mod haptics;
 pub mod hook;
+pub mod physics;
 pub mod rcade;
 
 use crate::{game::Game, rcade::RcadeApp};

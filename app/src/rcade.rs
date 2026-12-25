@@ -3,7 +3,12 @@ use bevy::{
     prelude::*,
 };
 use rcade_plugin_input_classic::ClassicController;
-use rcade_plugin_input_spinners::SpinnerController;
+use rcade_plugin_input_spinners::{P1, P2, Spinner};
+
+use std::{cell::RefCell, rc::Rc};
+
+use wasm_bindgen::{JsCast, JsValue, prelude::Closure};
+use web_sys::{DedicatedWorkerGlobalScope, MessageEvent};
 
 use crate::game::PlayerID;
 use crate::hook::{self, RcadePluginExt, get_offscreen_canvas};
@@ -34,7 +39,9 @@ impl ButtonState {
 
 #[derive(Default, Clone, Copy)]
 pub struct SpinnerState {
+    /// Radians turned since last tick.
     pub delta: f32,
+    /// The knob's raw `global_angle`, in radians; doesn't wrap.
     pub angle: f32,
 }
 
@@ -64,7 +71,6 @@ impl RcadeApp {
         let canvas = get_offscreen_canvas().unwrap();
 
         let controller = ClassicController::acquire().await.unwrap();
-        let spinners = SpinnerController::acquire().await.unwrap();
 
         app.add_plugins(
             DefaultPlugins
@@ -74,7 +80,7 @@ impl RcadeApp {
         )
         .insert_resource(Controller::default())
         .insert_non_send_resource(controller)
-        .insert_non_send_resource(spinners)
+        .insert_non_send_resource(DevSpinnerKeys::listen())
         .insert_non_send_resource(canvas)
         .add_systems(PreStartup, hook::setup_added_window)
         .add_systems(FixedPreUpdate, (poll_controller, poll_spinners));
@@ -107,19 +113,79 @@ impl RcadeApp {
     }
 }
 
-fn poll_spinners(device: NonSend<SpinnerController>, mut controller: ResMut<Controller>) {
-    let resolution = device.step_resolution();
-    if resolution == 0 {
-        return;
-    }
-    let radians_per_step = std::f32::consts::TAU / resolution as f32;
-    update_spinner(&device, 1, radians_per_step, &mut controller.player_a.spinner);
-    update_spinner(&device, 2, radians_per_step, &mut controller.player_b.spinner);
+/// Radians per tick a held spinner key turns: one old 64-per-turn step,
+/// matching the plugin's own ~60Hz key repeat.
+const KEY_RADIANS_PER_TICK: f32 = std::f32::consts::TAU / 64.0;
+
+fn poll_spinners(keys: NonSend<DevSpinnerKeys>, mut controller: ResMut<Controller>) {
+    let keys = keys.0.borrow();
+    update_spinner(P1, keys.player1(), &mut controller.player_a.spinner);
+    update_spinner(P2, keys.player2(), &mut controller.player_b.spinner);
 }
 
-fn update_spinner(device: &SpinnerController, id: u8, radians_per_step: f32, spinner: &mut SpinnerState) {
-    spinner.delta = device.consume_step_delta(id) as f32 * radians_per_step;
-    spinner.angle = device.angle(id);
+fn update_spinner(knob: Spinner, key_dir: f32, spinner: &mut SpinnerState) {
+    let last = spinner.angle;
+    if knob.connected() {
+        // The knob's raw angle, so game angles and knob angles (and so its
+        // curves) line up exactly.
+        spinner.angle = knob.read().global_angle.to_radians() as f32;
+    } else {
+        // No knob: the dev keys turn it instead.
+        spinner.angle += key_dir * KEY_RADIANS_PER_TICK;
+    }
+    spinner.delta = spinner.angle - last;
+}
+
+/// Spinner keys (C/V, ./slash) forwarded from the host page.
+///
+/// The plugin's own keyboard emulation only sends 1.0 steps, which the
+/// T-Knob API (`P1`/`P2`) ignores, so the dev keys come in this way.
+#[derive(Default)]
+struct DevKeys {
+    c: bool,
+    v: bool,
+    period: bool,
+    slash: bool,
+}
+
+impl DevKeys {
+    fn player1(&self) -> f32 {
+        self.v as i8 as f32 - self.c as i8 as f32
+    }
+    fn player2(&self) -> f32 {
+        self.slash as i8 as f32 - self.period as i8 as f32
+    }
+}
+
+struct DevSpinnerKeys(Rc<RefCell<DevKeys>>);
+
+impl DevSpinnerKeys {
+    fn listen() -> Self {
+        let keys = Rc::new(RefCell::new(DevKeys::default()));
+        let shared = keys.clone();
+        let on_message = Closure::wrap(Box::new(move |event: MessageEvent| {
+            let data = event.data();
+            let get = |k: &str| js_sys::Reflect::get(&data, &JsValue::from_str(k)).ok();
+            if get("type").and_then(|t| t.as_string()).as_deref() != Some("dev-key") {
+                return;
+            }
+            let pressed = get("pressed").and_then(|p| p.as_bool()).unwrap_or(false);
+            let mut keys = shared.borrow_mut();
+            match get("code").and_then(|c| c.as_string()).as_deref() {
+                Some("KeyC") => keys.c = pressed,
+                Some("KeyV") => keys.v = pressed,
+                Some("Period") => keys.period = pressed,
+                Some("Slash") => keys.slash = pressed,
+                _ => {}
+            }
+        }) as Box<dyn FnMut(MessageEvent)>);
+        js_sys::global()
+            .unchecked_into::<DedicatedWorkerGlobalScope>()
+            .add_event_listener_with_callback("message", on_message.as_ref().unchecked_ref())
+            .unwrap();
+        on_message.forget();
+        Self(keys)
+    }
 }
 
 fn poll_controller(device: NonSend<ClassicController>, mut controller: ResMut<Controller>) {

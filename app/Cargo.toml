@@ -24,6 +24,7 @@ strip = "debuginfo"
 
 [dependencies]
 wasm-bindgen = "0.2"
+js-sys = "0.3"
 getrandom = { version = "0.3.4", features = ["wasm_js"] }
 web-sys = { version = "0.3", features = [
     "console",
@@ -35,17 +36,17 @@ web-sys = { version = "0.3", features = [
     "OffscreenCanvas",
     "OffscreenCanvasRenderingContext2d",
     "Performance",
+    "MessageEvent",
 ] }
 wasm-bindgen-futures = "0.4.56"
 console_error_panic_hook = "0.1.7"
-rand = "0.9.2"
 rcade-plugin-input-classic = "0.2"
-# Not published to crates.io yet; pulled from the RCade monorepo.
-rcade-plugin-input-spinners = { git = "https://github.com/fcjr/RCade", rev = "e44a75efd379622ccdb402350d7ad7ea00dd96ea" }
+# 0.2 (plugin 1.1.0) isn't published yet: pulled from the T-Knob PR, fcjr/RCade#164.
+rcade-plugin-input-spinners = { git = "https://github.com/cysabi/RCade", rev = "699bda87c47e44294d133e2e5f32be187b346265" }
 bevy = { version = "0.17.3", default-features = false, features = ["zstd_rust", "bevy_core_pipeline", "bevy_pbr", "bevy_render", "bevy_asset", "bevy_scene", "bevy_window", "bevy_sprite", "bevy_sprite_render", "bevy_log", "tonemapping_luts", "webgl2", "dynamic_linking"] }
 raw-window-handle = { version = "0.6.2", default-features = false }
 gloo-timers = { version = "0.3.0", features = ["futures"] }
 wgpu = { version = "26.0.1", features = ["webgl"] }
 log = { version = "*", features = ["max_level_info", "release_max_level_warn"] }
-roxmltree = "0.21.1"
 anyhow = "1.0.104"
+parry2d = "0.26"
